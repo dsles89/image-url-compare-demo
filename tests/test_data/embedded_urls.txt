@@ -1,0 +1,10 @@
+# Test file with embedded URLs
+Text with https://example.com/gallery/photo1.jpg in the middle.
+Thumbnail: https://cdn.example.com/thumb/image.png
+Also https://cdn-b.demo.local/content/image.jpg from demo CDN.
+
+Multiple: https://example.com/img1.jpg and https://example.com/img2.png
+Also www.example.com/image3.webp without protocol.
+
+https://valid.example.com/image.jpg
+# https://commented.example.com/image.jpg

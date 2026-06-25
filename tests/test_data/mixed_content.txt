@@ -1,0 +1,13 @@
+# Mixed content test file
+https://example.com/simple1.jpg
+http://example.com/simple2.png
+
+This paragraph contains https://example.com/embedded1.gif in the middle.
+Multiple URLs: https://example.com/multi1.jpg, https://example.com/multi2.png and www.example.com/multi3.webp
+
+https://example.com/image.jpg?param=value&other=123
+https://example.com/document.pdf
+https://blocked.example/should-be-filtered.jpg
+
+https://cdn-a.demo.local/h3/special-image.jpg
+https://cdn-b.demo.local/thumb/another-special.png

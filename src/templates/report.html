@@ -1,0 +1,680 @@
+{% extends "base.html" %}
+
+{% block title %}Image Comparison Report - {{ summary.start_time.strftime('%Y-%m-%d %H:%M:%S') }}{% endblock %}
+
+{% block head %}
+    {{ super() }}
+    <script>
+        // Define filterTable in the head to ensure it's available when buttons are clicked
+        function filterTable(filterType) {
+            const rows = document.querySelectorAll('.comparison-row');
+            const buttons = document.querySelectorAll('.filter-button');
+            
+            buttons.forEach(btn => btn.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            rows.forEach(row => {
+                let show = false;
+                switch(filterType) {
+                    case 'all': 
+                        show = true; 
+                        break;
+                    case 'passed': 
+                        show = row.classList.contains('passed'); 
+                        break;
+                    case 'failed': 
+                        show = row.classList.contains('failed'); 
+                        break;
+                    case 'skipped': 
+                        show = row.classList.contains('skipped'); 
+                        break;
+                    case 'resolution-mismatch':
+                        const originalSize = row.querySelector('.image-container:first-child .image-size').textContent;
+                        const newSize = row.querySelector('.image-container:nth-child(2) .image-size').textContent;
+                        show = originalSize !== newSize;
+                        break;
+                    case 'orientation-mismatch':
+                        show = row.querySelector('.orientation-warning') !== null;
+                        break;
+                }
+                row.style.display = show ? '' : 'none';
+            });
+        }
+        
+        // Define copyToClipboard in the global scope
+        window.copyToClipboard = function(text, button) {
+            console.log('Copy button clicked, text:', text);
+            
+            // Simple approach - just copy the text as-is
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text).then(() => {
+                    console.log('Successfully copied to clipboard');
+                    button.classList.add('copied');
+                    button.title = 'Copied!';
+                    setTimeout(() => {
+                        button.classList.remove('copied');
+                        button.title = 'Copy URL';
+                    }, 2000);
+                }).catch(err => {
+                    console.error('Failed to copy text: ', err);
+                    button.title = 'Failed to copy';
+                    // Try fallback method
+                    fallbackCopy(text, button);
+                });
+            } else {
+                console.log('Clipboard API not available, using fallback');
+                fallbackCopy(text, button);
+            }
+        }
+        
+        function fallbackCopy(text, button) {
+            try {
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                textarea.style.position = 'fixed';
+                textarea.style.opacity = '0';
+                document.body.appendChild(textarea);
+                textarea.focus();
+                textarea.select();
+                
+                const successful = document.execCommand('copy');
+                document.body.removeChild(textarea);
+                
+                if (successful) {
+                    console.log('Fallback copy successful');
+                    button.classList.add('copied');
+                    button.title = 'Copied!';
+                    setTimeout(() => {
+                        button.classList.remove('copied');
+                        button.title = 'Copy URL';
+                    }, 2000);
+                } else {
+                    console.error('Fallback copy failed');
+                    button.title = 'Copy failed';
+                }
+            } catch (err) {
+                console.error('Fallback copy error:', err);
+                button.title = 'Copy failed';
+            }
+        }
+    </script>
+{% endblock %}
+
+{% block content %}
+    <h2>Image Comparison Report</h2>
+    
+    <div class="summary">
+        Total: {{ summary.total_images }} | 
+        High Similarity: {{ summary.passed_images }} | 
+        Low Similarity: {{ summary.failed_images }} | 
+        Skipped: {{ summary.skipped_images }} | 
+        Duration: {{ "%.1f"|format(summary.duration) }}s
+    </div>
+
+    <div class="filter-controls">
+        <button class="filter-button active" data-filter="all">All</button>
+        <button class="filter-button" data-filter="passed">High Similarity</button>
+        <button class="filter-button" data-filter="failed">Low Similarity</button>
+        <button class="filter-button" data-filter="skipped">Skipped</button>
+        <button class="filter-button" data-filter="resolution-mismatch">Show resolution mismatch</button>
+        <button class="filter-button" data-filter="orientation-mismatch">Show orientation mismatch</button>
+    </div>
+
+    <table class="comparison-table">
+        <thead>
+            <tr>
+                <th>#</th>
+                <th>URL</th>
+                <th>Status</th>
+                <th>Images</th>
+            </tr>
+        </thead>
+        <tbody>
+        {% for comp in comparisons %}
+            <tr class="comparison-row {{ 'passed' if comp.is_similar else 'failed' if not comp.error else 'skipped' }}">
+                <td>{{ loop.index }}</td>
+                <td class="url-cell">
+                    <div class="url-group">
+                        <div class="url-item">
+                            <span class="url-label">Original:</span>
+                            <div class="url-with-copy">
+                                <a href="{{ comp.original_url }}" target="_blank" class="url" title="{{ comp.original_url }}">{{ trim_url(comp.original_url) }}</a>
+                                <button class="copy-button" type="button" data-url="{{ comp.original_url }}" onclick="copyToClipboard(this.dataset.url, this)" title="Copy URL">
+                                    <svg viewBox="0 0 24 24" width="14" height="14">
+                                        <path fill="currentColor" d="M16 1H4C2.9 1 2 1.9 2 3v14h2V3h12V1zm3 4H8C6.9 5 6 5.9 6 7v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="url-item">
+                            <span class="url-label">New:</span>
+                            <div class="url-with-copy">
+                                <a href="{{ comp.new_url }}" target="_blank" class="url" title="{{ comp.new_url }}">{{ trim_url(comp.new_url) }}</a>
+                                <button class="copy-button" type="button" data-url="{{ comp.new_url }}" onclick="copyToClipboard(this.dataset.url, this)" title="Copy URL">
+                                    <svg viewBox="0 0 24 24" width="14" height="14">
+                                        <path fill="currentColor" d="M16 1H4C2.9 1 2 1.9 2 3v14h2V3h12V1zm3 4H8C6.9 5 6 5.9 6 7v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </td>
+                <td class="status-cell">
+                    {% if comp.error %}
+                        <span class="status skipped">Skipped</span>
+                        <div class="error-details">{{ comp.error }}</div>
+                    {% else %}
+                        <span class="status {{ 'passed' if comp.is_similar else 'failed' }}">{{ "%.1f"|format(comp.similarity) }}%</span>
+                        {% if not comp.metadata.orientation_match %}
+                            <div class="orientation-warning">⚠️ Orientation mismatch</div>
+                        {% endif %}
+                    {% endif %}
+                </td>
+                <td class="images-cell">
+                    <div class="image-grid">
+                        <div class="image-container">
+                            {% if comp.metadata.original_image_path %}
+                                <img src="{{ comp.metadata.original_image_path }}" alt="Original" title="Original (from file)">
+                            {% elif comp.metadata.original_image %}
+                                <img src="data:image/jpeg;base64,{{ comp.metadata.original_image }}" alt="Original" title="Original (base64)">
+                            {% else %}
+                                <img src="{{ comp.original_url }}" alt="Original" title="Original (URL fallback)">
+                            {% endif %}
+                            <div class="image-info">
+                                <div class="image-size">{{ comp.original_size[0] }}x{{ comp.original_size[1] }}</div>
+                                <div class="image-metadata">
+                                    <div>Format: {{ comp.metadata.original_format|default('jpeg') }}</div>
+                                    {% if comp.metadata.original_orientation is defined %}
+                                    <div class="orientation-info" title="EXIF Orientation: {{ comp.metadata.original_orientation|default('None') }}">
+                                        Orientation: {{ comp.metadata.original_orientation|default('None') }}
+                                    </div>
+                                    {% endif %}
+                                    {% set original_size = comp.metadata.primary_size|replace(' KB', '')|float %}
+                                    {% set new_size = comp.metadata.secondary_size|replace(' KB', '')|float %}
+                                    {% set size_diff = 0 if original_size == 0 else ((new_size - original_size) / original_size * 100) %}
+                                    <div class="size-value {% if size_diff > 5 %}better{% elif size_diff < -5 %}worse{% endif %}" 
+                                         title="{% if original_size == 0 %}Original size not available{% elif size_diff > 5 %}New image is larger by {{ "%.1f"|format(size_diff) }}%{% elif size_diff < -5 %}New image is smaller by {{ "%.1f"|format(-size_diff) }}%{% endif %}">
+                                        Size: {{ comp.metadata.primary_size }}
+                                    </div>
+                                    {% set original_time = comp.metadata.time_without_headers|default(0)|float %}
+                                    {% set new_time = comp.metadata.time_with_headers|default(0)|float %}
+                                    {% set time_diff = 0 if original_time == 0 else ((new_time - original_time) / original_time) * 100 %}
+                                    {% if comp.metadata.time_without_headers is defined %}
+                                    <div class="time-value {% if time_diff > 10 %}better{% elif time_diff < -10 %}worse{% endif %}"
+                                         title="{% if original_time == 0 %}Original time not available{% elif time_diff > 10 %}New image is slower by {{ "%.1f"|format(time_diff) }}%{% elif time_diff < -10 %}New image is faster by {{ "%.1f"|format(-time_diff) }}%{% endif %}">
+                                        Time: {{ "%.2f"|format(comp.metadata.time_without_headers) }}s
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="image-container">
+                            {% if comp.metadata.new_image_path %}
+                                <img src="{{ comp.metadata.new_image_path }}" alt="New" title="New (from file)">
+                            {% elif comp.metadata.new_image %}
+                                <img src="data:image/jpeg;base64,{{ comp.metadata.new_image }}" alt="New" title="New (base64)">
+                            {% else %}
+                                <img src="{{ comp.new_url }}" alt="New" title="New (URL fallback)">
+                            {% endif %}
+                            <div class="image-info">
+                                <div class="image-size">{{ comp.new_size[0] }}x{{ comp.new_size[1] }}</div>
+                                <div class="image-metadata">
+                                    <div>Format: {{ comp.metadata.new_format|default('jpeg') }}</div>
+                                    {% if comp.metadata.new_orientation is defined %}
+                                    <div class="orientation-info" title="EXIF Orientation: {{ comp.metadata.new_orientation|default('None') }}">
+                                        Orientation: {{ comp.metadata.new_orientation|default('None') }}
+                                    </div>
+                                    {% endif %}
+                                    <div class="size-value {% if size_diff > 5 %}worse{% elif size_diff < -5 %}better{% endif %}"
+                                         title="{% if size_diff > 5 %}Larger than original by {{ "%.1f"|format(size_diff) }}%{% elif size_diff < -5 %}Smaller than original by {{ "%.1f"|format(-size_diff) }}%{% endif %}">
+                                        Size: {{ comp.metadata.secondary_size }}
+                                    </div>
+                                    {% if comp.metadata.time_with_headers is defined %}
+                                    <div class="time-value {% if time_diff > 10 %}worse{% elif time_diff < -10 %}better{% endif %}"
+                                         title="{% if original_time == 0 %}Original time not available{% elif time_diff > 10 %}Slower than original by {{ "%.1f"|format(time_diff) }}%{% elif time_diff < -10 %}Faster than original by {{ "%.1f"|format(-time_diff) }}%{% endif %}">
+                                        Time: {{ "%.2f"|format(comp.metadata.time_with_headers) }}s
+                                    </div>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        {% if (comp.metadata.diff_image and comp.metadata.diff_image != '') or comp.metadata.diff_image_path or comp.diff_path %}
+                            <div class="image-container diff">
+                                {% if comp.metadata.diff_image_path %}
+                                    <img src="{{ comp.metadata.diff_image_path }}" 
+                                         alt="Diff" 
+                                         title="Difference (from file)"
+                                         onerror="this.onerror=null; console.error('Failed to load diff image from path:', '{{ comp.metadata.diff_image_path }}'); this.style.border='2px solid red';" />
+                                {% elif comp.metadata.diff_image and comp.metadata.diff_image != '' %}
+                                    <img src="data:image/{{ comp.metadata.diff_format|default('png') }};base64,{{ comp.metadata.diff_image }}" 
+                                         alt="Diff" 
+                                         title="Difference (base64, {{ comp.metadata.diff_format|default('png') }})"
+                                         onerror="this.onerror=null; console.error('Failed to load diff image:', this.src.substring(0, 100) + '...'); this.style.border='2px solid red';" />
+                                {% elif comp.diff_path %}
+                                    <img src="{{ comp.diff_path }}" 
+                                         alt="Diff" 
+                                         title="Difference (from legacy path)"
+                                         onerror="this.onerror=null; console.error('Failed to load diff image from path:', '{{ comp.diff_path }}'); this.style.border='2px solid red';" />
+                                {% endif %}
+                                <div class="image-info">
+                                    <div class="image-size">Diff</div>
+                                    <div class="image-metadata">
+                                        <div>Format: {{ comp.metadata.diff_format|default('png') }}</div>
+                                        {% if comp.metadata.diff_image and comp.metadata.diff_image != '' %}
+                                        <div>Size: {{ "%.1f"|format(comp.metadata.diff_image|length/1024) }} KB</div>
+                                        {% endif %}
+                                        <div>Similarity: {{ "%.1f"|format(comp.similarity) }}%</div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endif %}
+                    </div>
+                </td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+
+    <style>
+        .summary {
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-size: 14px;
+        }
+        .filter-controls {
+            margin: 10px 0;
+            padding: 5px;
+            background: #f5f5f5;
+            border-radius: 4px;
+        }
+        .filter-button {
+            padding: 5px 10px;
+            margin: 0 3px;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            background: #4CAF50;
+            color: white;
+            font-size: 12px;
+        }
+        .filter-button:hover { background: #45a049; }
+        .filter-button.active { background: #2196F3; }
+        .comparison-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 14px;
+            position: relative;  /* Create stacking context for the table */
+            table-layout: fixed;  /* Enable fixed column widths */
+        }
+        .comparison-table th,
+        .comparison-table td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            vertical-align: top;
+        }
+        .comparison-table th:nth-child(1) { width: 50px; }   /* # column */
+        .comparison-table th:nth-child(2) { width: 300px; }  /* URL column */
+        .comparison-table th:nth-child(3) { width: 150px; }  /* Status column - FIXED WIDTH */
+        .comparison-table th:nth-child(4) { width: auto; }   /* Images column - remaining space */
+        .comparison-row {
+            position: relative;  /* Create stacking context for each row */
+        }
+        .status-cell {
+            width: 150px;  /* Fixed width to prevent layout issues */
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+        }
+        .images-cell {
+            position: relative;  /* Create stacking context for the cell */
+        }
+        .image-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            position: relative;
+        }
+        .image-container {
+            position: relative;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background: transparent;
+        }
+        .image-container img {
+            width: 100%;
+            aspect-ratio: 1;
+            object-fit: contain;
+            cursor: zoom-in;
+            transition: transform 0.2s;
+            background: transparent;
+            position: relative;
+        }
+        .image-container:hover img {
+            transform: scale(3);
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
+            z-index: 1001;
+        }
+        .image-info {
+            background: #f8f8f8;
+            color: #333;
+            font-size: 11px;
+            padding: 4px;
+            text-align: left;
+            border-top: 1px solid #ddd;
+            border-radius: 0 0 4px 4px;
+        }
+        .image-size {
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 2px;
+            padding-bottom: 2px;
+            border-bottom: 1px solid #eee;
+        }
+        .image-metadata {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            font-size: 10px;
+        }
+        .image-metadata div {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            color: #666;
+        }
+        .image-container.diff {
+            background: #fff3e0;
+            border-color: #ff9800;
+        }
+        .image-container.diff .image-info {
+            background: #fff3e0;
+            border-color: #ff9800;
+        }
+        .image-container.diff img {
+            background: #fff3e0;
+        }
+        .image-container:hover {
+            z-index: 1000;  /* High enough to be above all other elements */
+        }
+        .url-cell { 
+            max-width: 400px; 
+            min-width: 300px;
+        }
+        .url-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .url-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .url-label {
+            font-size: 12px;
+            color: #666;
+            font-weight: bold;
+        }
+        .url-with-copy {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: #f8f8f8;
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid #eee;
+        }
+        .url {
+            flex: 1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 12px;
+            color: #2196F3;
+            text-decoration: none;  /* Remove underline by default */
+        }
+        .url:hover {
+            white-space: normal;
+            word-break: break-all;
+            text-decoration: underline;  /* Add underline on hover */
+        }
+        .copy-button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            border: none;
+            background: none;
+            color: #666;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s;
+            flex-shrink: 0;  /* Prevent shrinking */
+        }
+        .copy-button:hover {
+            background: #e0e0e0;
+            color: #333;
+        }
+        .copy-button.copied {
+            color: #4CAF50;
+        }
+        .status { font-weight: bold; }
+        .status.passed { color: #4CAF50; }
+        .status.failed { color: #f44336; }
+        .status.skipped { color: #ff9800; }
+        .error-details {
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+            max-height: 100px;
+            overflow-y: auto;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
+            background: #f8f8f8;
+            padding: 4px;
+            border-radius: 4px;
+            border-left: 3px solid #f44336;
+        }
+        .orientation-warning {
+            font-size: 12px;
+            color: #ff9800;
+            margin-top: 4px;
+            font-weight: bold;
+            background: #fff3e0;
+            padding: 4px;
+            border-radius: 4px;
+            border-left: 3px solid #ff9800;
+        }
+        .orientation-info {
+            font-size: 10px;
+            color: #666;
+            cursor: help;
+        }
+        .comparison-row.passed { background: #f1f8e9; }
+        .comparison-row.failed { background: #ffebee; }
+        .comparison-row.skipped { background: #fff3e0; }
+        .debug-info {
+            position: absolute;
+            top: 0;
+            left: 0;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 2px 4px;
+            font-size: 10px;
+            z-index: 1000;
+            pointer-events: none;
+        }
+        .image-container.diff img[style*="border: 2px solid red"] {
+            position: relative;
+        }
+        .image-container.diff img[style*="border: 2px solid red"]::after {
+            content: "Failed to load";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(255, 0, 0, 0.7);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        .better {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+        .worse {
+            color: #f44336;
+            font-weight: bold;
+        }
+        .better::after,
+        .worse::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 4px 8px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            font-size: 10px;
+            border-radius: 4px;
+            white-space: nowrap;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s;
+        }
+        .better:hover::after,
+        .worse:hover::after {
+            opacity: 1;
+        }
+        .better[data-tooltip]::after {
+            content: "Smaller than new image";
+        }
+        .worse[data-tooltip]::after {
+            content: "Larger than original";
+        }
+        .better[data-tooltip="time"]::after {
+            content: "Faster than new image";
+        }
+        .worse[data-tooltip="time"]::after {
+            content: "Slower than original";
+        }
+        /* Styles for highlighted values */
+        .size-value,
+        .time-value {
+            position: relative;
+            cursor: help;
+        }
+        
+        .size-value.better,
+        .time-value.better {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+        
+        .size-value.worse,
+        .time-value.worse {
+            color: #f44336;
+            font-weight: bold;
+        }
+        
+        /* Tooltip styles */
+        .size-value:hover::after,
+        .time-value:hover::after {
+            content: attr(title);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 4px 8px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            font-size: 10px;
+            border-radius: 4px;
+            white-space: nowrap;
+            z-index: 1000;
+            margin-bottom: 4px;
+        }
+    </style>
+
+    <script>
+        // Wait for the DOM to be fully loaded
+        document.addEventListener('DOMContentLoaded', function() {
+            // Add click handlers to filter buttons
+            document.querySelectorAll('.filter-button').forEach(button => {
+                button.addEventListener('click', function() {
+                    const filterType = this.getAttribute('data-filter');
+                    filterTable(filterType, this);
+                });
+            });
+
+            // Add keyboard shortcut to toggle debug info (Ctrl+D)
+            document.addEventListener('keydown', function(e) {
+                if (e.ctrlKey && e.key === 'd') {
+                    e.preventDefault();
+                    const debugInfos = document.querySelectorAll('.debug-info');
+                    debugInfos.forEach(info => {
+                        info.style.display = info.style.display === 'none' ? 'block' : 'none';
+                    });
+                }
+            });
+        });
+
+        function filterTable(filterType, clickedButton) {
+            const rows = document.querySelectorAll('.comparison-row');
+            const buttons = document.querySelectorAll('.filter-button');
+            
+            buttons.forEach(btn => btn.classList.remove('active'));
+            clickedButton.classList.add('active');
+            
+            rows.forEach(row => {
+                let show = false;
+                switch(filterType) {
+                    case 'all': 
+                        show = true; 
+                        break;
+                    case 'passed': 
+                        show = row.classList.contains('passed'); 
+                        break;
+                    case 'failed': 
+                        show = row.classList.contains('failed'); 
+                        break;
+                    case 'skipped': 
+                        show = row.classList.contains('skipped'); 
+                        break;
+                    case 'resolution-mismatch':
+                        const originalSize = row.querySelector('.image-container:first-child .image-size').textContent;
+                        const newSize = row.querySelector('.image-container:nth-child(2) .image-size').textContent;
+                        show = originalSize !== newSize;
+                        break;
+                    case 'orientation-mismatch':
+                        show = row.querySelector('.orientation-warning') !== null;
+                        break;
+                }
+                row.style.display = show ? '' : 'none';
+            });
+        }
+    </script>
+{% endblock %}
+
+{% macro trim_url(url) %}
+    {%- set url = url.strip(',') -%}
+    {%- set parts = url.split('/') -%}
+    {%- set protocol = parts[0] -%}
+    {%- set host = parts[2] -%}
+    {%- set filename = parts[-1] -%}
+    {%- if parts|length > 4 -%}
+        {%- set path_start = parts[3] -%}
+        {{ protocol }}//{{ host }}/{{ path_start }}/...{{ filename }}
+    {%- else -%}
+        {{ protocol }}//{{ host }}/{{ filename }}
+    {%- endif -%}
+{% endmacro %}

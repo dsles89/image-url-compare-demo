@@ -1,0 +1,7 @@
+# Simple URL list
+https://example.com/image1.jpg
+https://www.example.com/image2.png
+http://cdn.example.com/image3.gif
+www.example.com/image4.webp
+https://cdn-a.demo.local/h3/some-image.jpg
+https://cdn-b.demo.local/thumb/another-image.png

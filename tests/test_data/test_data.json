@@ -1,0 +1,28 @@
+{
+  "images": [
+    {"url": "https://example.com/api/image1.jpg", "thumb": "https://example.com/api/thumb1.jpg"},
+    {"source": "https://source.example.com/original1.png", "variants": {
+      "small": "https://example.com/small1.jpg",
+      "large": "https://example.com/large1.jpg"
+    }}
+  ],
+  "gallery": {
+    "photos": [
+      "https://gallery.example.com/photo1.jpg",
+      "https://gallery.example.com/photo2.gif",
+      "https://gallery.example.com/photo3.webp"
+    ],
+    "cdn": {
+      "base": "https://cdn.gallery.example.com/",
+      "pattern": "https://cdn.gallery.example.com/thumbs/{id}.jpg"
+    }
+  },
+  "demo_cdn": [
+    "https://cdn-a.demo.local/h3/test-image1.jpg",
+    "https://cdn-b.demo.local/thumb/test-image2.png"
+  ],
+  "nested": {
+    "description": "Image at https://example.com/desc/image.jpg",
+    "api": {"image2": "https://example.com/api/image2.png"}
+  }
+}

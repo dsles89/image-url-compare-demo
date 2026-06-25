@@ -1,0 +1,51 @@
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Log files
+*.log
+logs/
+
+# Generated reports and outputs
+reports/
+diffs/
+output/
+# Ignore generated reports but allow template files
+reports/*.html
+output/*.html
+*.json
+!tests/test_data/*.json
+
+# Virtual environment
+venv/
+.venv/
+env/
+.env
+
+# pytest
+.pytest_cache/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.temp
+temp/
+
+# Test data files
+problematic_urls.json
+basic.txt
+curl_commands.txt
+
+# Images directory (generated)
+images/ 

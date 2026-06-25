@@ -1,0 +1,32 @@
+# Malformed URLs and edge cases
+# These should be handled gracefully
+
+# Incomplete URLs
+http://
+https://
+www.
+
+# URLs with issues
+https://example.com/image .jpg
+https://example.com/image	.jpg
+https://example.com/image\n.jpg
+
+# Non-ASCII characters
+https://example.com/测试.jpg
+https://example.com/café.png
+
+# Very long URLs
+https://example.com/very/long/path/that/goes/on/and/on/and/on/with/many/segments/image.jpg
+
+# URLs with various protocols
+ftp://example.com/image.jpg
+mailto:test@example.com
+javascript:alert('test')
+
+# Empty lines and whitespace only lines
+   
+	
+   	   
+
+# URLs at end of file without newline
+https://example.com/final-image.jpg 
